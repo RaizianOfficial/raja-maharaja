@@ -1,0 +1,281 @@
+import { ShieldCheck, Volume2, VolumeX, BarChart3 } from 'lucide-react';
+import { ROLE_META, TIMINGS } from '../constants/gameConfig';
+import type { AutoReactionBubble, PlayerState, RoleType, RoomData } from '../types/game';
+import { PlayerAvatarFrame } from './PlayerAvatarFrame';
+import { RoyalCard } from './RoyalCard';
+import { ReactionMemeBar } from './ReactionMemeBar';
+
+interface GameArenaProps {
+  room: RoomData;
+  myUid: string;
+  timeLeftMs: number;
+  muted: boolean;
+  activeSpeakerUid: string | null;
+  autoBubbles: AutoReactionBubble[];
+  onToggleMute: () => void;
+  onOpenScoreboard: () => void;
+  onPickCard: (slotIndex: string) => void;
+  onArrestCard: (slotIndex: string) => void;
+  onSendReaction: (emoji: string) => void;
+  onSendMeme: (memeKey: string) => void;
+}
+
+export function GameArena({
+  room,
+  myUid,
+  timeLeftMs,
+  muted,
+  activeSpeakerUid,
+  autoBubbles,
+  onToggleMute,
+  onOpenScoreboard,
+  onPickCard,
+  onArrestCard,
+  onSendReaction,
+  onSendMeme,
+}: GameArenaProps) {
+  const { meta, players, roundState } = room;
+  const status = meta.status;
+
+  const seatOrderedPlayers = Object.values(players).sort(
+    (a, b) => a.seatIndex - b.seatIndex
+  );
+
+  // Map uid -> role and uid -> revealed status
+  const roleByUid: Record<string, RoleType> = {};
+  const revealedByUid: Record<string, boolean> = {};
+  let mySlotIndex: string | null = null;
+
+  if (roundState) {
+    roundState.deck.forEach((role, idx) => {
+      const slot = roundState.cards[String(idx)];
+      if (slot?.claimedBy) {
+        roleByUid[slot.claimedBy] = role;
+        revealedByUid[slot.claimedBy] = Boolean(slot.revealed);
+        if (slot.claimedBy === myUid) {
+          mySlotIndex = String(idx);
+        }
+      }
+    });
+  }
+
+  const myRole = roleByUid[myUid] ?? null;
+  const amIRaja = myRole === 'RAJA';
+  const amISipahi = myRole === 'SIPAHI';
+  const haveIPicked = mySlotIndex !== null;
+
+  const secondsLeft = Math.max(0, Math.ceil(timeLeftMs / 1000));
+  const huntProgressPct =
+    status === 'SIPAHI_HUNT'
+      ? Math.max(0, Math.min(100, (timeLeftMs / TIMINGS.SIPAHI_HUNT_MS) * 100))
+      : 100;
+
+  const renderPhaseBanner = () => {
+    switch (status) {
+      case 'SHUFFLING':
+        return {
+          title: 'Shuffling Royal Parchis...',
+          subtitle: 'Cryptographic Fisher-Yates lock active',
+          pillClass: 'bg-[#FEF3C7] text-[#B45309] border-[#D4AF37]',
+        };
+      case 'PICKING':
+        return {
+          title: haveIPicked ? 'Parchi Locked! Wait for others...' : 'Tap a Face-Down Card!',
+          subtitle: `Auto-pick in ${secondsLeft}s`,
+          pillClass: 'bg-[#FFFBEB] text-[#B45309] border-[#EAB308]',
+        };
+      case 'RAJA_REVEAL':
+        return {
+          title: `Raja Reveal in ${Math.max(1, secondsLeft)}...`,
+          subtitle: 'Royal drumroll — hold your breath!',
+          pillClass: 'bg-gradient-to-r from-[#FEF3C7] to-[#FDE68A] text-[#B45309] border-[#D97706]',
+        };
+      case 'SIPAHI_HUNT':
+        return {
+          title: amISipahi
+            ? 'You are SIPAHI! Tap ARREST on the Chor!'
+            : 'Raja: "Sipahi, Chor ko pakdo!"',
+          subtitle: `Investigation ends in ${secondsLeft}s`,
+          pillClass: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#1E3A8A]/50',
+        };
+      case 'VERDICT': {
+        const isCorrect = roundState?.arrest?.isCorrect;
+        return {
+          title: isCorrect
+            ? '🎉 Sipahi Caught the Chor!'
+            : '🤡 Wrong Arrest! Chor Escaped (+500)',
+          subtitle: isCorrect
+            ? 'Raja +1000 • Mantri +800 • Sipahi +500'
+            : 'Raja +1000 • Mantri +800 • Chor +500',
+          pillClass: isCorrect
+            ? 'bg-[#ECFDF5] text-[#065F46] border-[#065F46]'
+            : 'bg-[#FEF2F2] text-[#991B1B] border-[#DC2626]',
+        };
+      }
+      default:
+        return {
+          title: 'Royal Darbar',
+          subtitle: '',
+          pillClass: 'bg-white text-[#291D0E] border-[#D4AF37]',
+        };
+    }
+  };
+
+  const banner = renderPhaseBanner();
+
+  return (
+    <div className="flex-1 flex flex-col justify-between max-w-md w-full mx-auto min-h-0">
+      {/* Top Bar */}
+      <header className="px-3 pt-3 pb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="px-2.5 py-1 rounded-full bg-white border border-[#D4AF37] text-xs font-extrabold text-[#291D0E] tabular-nums shadow-xs">
+            Round {meta.currentRound}/{meta.maxRounds}
+          </span>
+          {roundState?.fairnessHash && (
+            <span
+              title="SHA-256 Deck Commitment Hash"
+              className="hidden xs:inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#FAF6EE] border border-[#D4AF37]/50 text-[10px] font-mono font-bold text-[#065F46]"
+            >
+              <ShieldCheck className="w-3 h-3" />
+              {roundState.fairnessHash}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            className="w-9 h-9 rounded-full bg-white border border-[#D4AF37] flex items-center justify-center text-[#291D0E] shadow-xs hover:bg-[#FEF3C7] cursor-pointer"
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-[#991B1B]" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenScoreboard}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#D4AF37] text-xs font-extrabold text-[#291D0E] shadow-xs hover:bg-[#FEF3C7] cursor-pointer"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-[#B45309]" />
+            Scoreboard
+          </button>
+        </div>
+      </header>
+
+      {/* 4-Player Seat Strip with Dynamic Role PFP Borders */}
+      <section aria-label="Darbar Players" className="px-3 py-2">
+        <div className="grid grid-cols-4 gap-2 pt-3">
+          {seatOrderedPlayers.map((player: PlayerState) => {
+            const pRole = roleByUid[player.uid] ?? null;
+            const isPubRevealed = Boolean(revealedByUid[player.uid]);
+            const bubble = autoBubbles.find((b) => b.targetUid === player.uid)?.text ?? null;
+
+            return (
+              <PlayerAvatarFrame
+                key={player.uid}
+                player={player}
+                revealedRole={isPubRevealed ? pRole : null}
+                isMe={player.uid === myUid}
+                isActiveSpeaker={activeSpeakerUid === player.uid}
+                speechBubble={bubble}
+                compact
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Phase Banner + Sapphire Investigation Bar */}
+      <div className="px-3">
+        <div
+          className={`rounded-2xl border-2 px-3 py-2 text-center shadow-xs ${banner.pillClass}`}
+        >
+          <p className="font-display text-sm font-black tracking-wide leading-tight">
+            {banner.title}
+          </p>
+          {banner.subtitle && (
+            <p className="text-[11px] font-bold opacity-85 mt-0.5 tabular-nums">
+              {banner.subtitle}
+            </p>
+          )}
+          {status === 'SIPAHI_HUNT' && (
+            <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#1E3A8A]/15 overflow-hidden">
+              <div
+                className="h-full bg-[#1E3A8A] transition-all duration-300"
+                style={{ width: `${huntProgressPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2x2 Royal Card Grid */}
+      <main className="px-4 py-2 flex-1 flex items-center justify-center">
+        {roundState && (
+          <div className="grid grid-cols-2 gap-3 w-full max-w-[330px]">
+            {roundState.deck.map((role, idx) => {
+              const key = String(idx);
+              const slot = roundState.cards[key];
+              const claimedByPlayer = slot?.claimedBy
+                ? players[slot.claimedBy] ?? null
+                : null;
+              const isMine = slot?.claimedBy === myUid;
+              const isPubRevealed = Boolean(slot?.revealed);
+              const canArrest =
+                status === 'SIPAHI_HUNT' &&
+                amISipahi &&
+                !isPubRevealed &&
+                Boolean(slot?.claimedBy);
+
+              const isArrestedTarget =
+                Boolean(roundState.arrest?.targetUid) &&
+                roundState.arrest?.targetUid === slot?.claimedBy;
+
+              return (
+                <RoyalCard
+                  key={key}
+                  slotIndex={idx}
+                  role={role}
+                  claimedByPlayer={claimedByPlayer}
+                  isPubliclyRevealed={isPubRevealed}
+                  isMine={isMine}
+                  status={status}
+                  canPick={!haveIPicked}
+                  canArrest={canArrest}
+                  isArrestedTarget={isArrestedTarget}
+                  onPick={() => onPickCard(key)}
+                  onArrest={() => onArrestCard(key)}
+                />
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* Optional Raja Flex Button + Private Role Hint Pill */}
+      {myRole && status !== 'SHUFFLING' && status !== 'VERDICT' && (
+        <div className="px-3 pb-1 flex flex-col items-center gap-1.5">
+          {amIRaja && status === 'SIPAHI_HUNT' && (
+            <button
+              type="button"
+              onClick={() => onSendMeme('paisa')}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#065F46] to-[#047857] text-white text-xs font-extrabold shadow-md hover:brightness-110 active:scale-95 transition-transform cursor-pointer border border-[#D4AF37]"
+            >
+              🤑 Paisa Hi Paisa! (Flex)
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-[#D4AF37]/60 text-[11px] font-bold text-[#291D0E]">
+            Your Secret Role:{' '}
+            <span className={ROLE_META[myRole].textColor}>
+              {ROLE_META[myRole].badge} {ROLE_META[myRole].title}
+            </span>
+          </span>
+        </div>
+      )}
+
+      {/* Bottom Thumb-Zone Quick Reaction Dock & Meme Drawer */}
+      <ReactionMemeBar onSendReaction={onSendReaction} onSendMeme={onSendMeme} />
+    </div>
+  );
+}

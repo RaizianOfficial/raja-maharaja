@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+@theme {
+  --color-darbar-ivory: #FAF6EE;
+  --color-surface-porcelain: #FFFFFF;
+  --color-border-antique-gold: #D4AF37;
+  --color-accent-imperial-gold: #EAB308;
+  --color-accent-imperial-amber: #B45309;
+  --color-accent-royal-crimson: #991B1B;
+  --color-accent-royal-crimson-bright: #DC2626;
+  --color-accent-sapphire: #1E3A8A;
+  --color-accent-emerald: #065F46;
+  --color-text-royal-ink: #291D0E;
+
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-sans);
+  background-color: #FAF6EE;
+  color: #291D0E;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: #FAF6EE;
+  color: #291D0E;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4% opacity royal mandala / jali SVG background pattern */
+.bg-darbar-pattern {
+  background-color: #FAF6EE;
+  background-image: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23B45309' stroke-opacity='0.055' stroke-width='1'%3E%3Ccircle cx='60' cy='60' r='48'/%3E%3Ccircle cx='60' cy='60' r='34'/%3E%3Ccircle cx='60' cy='60' r='18'/%3E%3Cpath d='M60 6 L68 28 L90 20 L80 42 L104 52 L84 60 L104 68 L80 78 L90 100 L68 92 L60 114 L52 92 L30 100 L40 78 L16 68 L36 60 L16 52 L40 42 L30 20 L52 28 Z'/%3E%3Cpath d='M0 0 L20 20 M120 0 L100 20 M0 120 L20 100 M120 120 L100 100'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* CSS 3D Card Flip Helpers (GPU-only) */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Raja rotating golden sun-halo ring */
+@keyframes sun-halo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-sun-halo {
+  animation: sun-halo-spin 8s linear infinite;
+}
+
+/* Soundwave ring pulse for active voice/meme/reaction */
+@keyframes soundwave-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.animate-soundwave {
+  animation: soundwave-pulse 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Native Modal Dialog best practices (from modern-web-guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: min(94dvw, 42rem);
+  max-height: 90dvh;
+}
+
+dialog::backdrop {
+  background: rgba(41, 29, 14, 0.52);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive Scoreboard Table with sticky headers & container query */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(55dvh, 460px);
+  container-type: inline-size;
+}
+
+.darbar-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.darbar-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.darbar-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: #FFFFFF;
+}
+
+@container (width < 360px) {
+  .darbar-table th,
+  .darbar-table td {
+    padding-inline: 0.4rem;
+    padding-block: 0.4rem;
+    font-size: 0.72rem;
+  }
+}

@@ -462,8 +462,8 @@ export async function transitionToRajaReveal(code: string): Promise<void> {
 }
 
 /**
- * At 0.0s of RAJA_REVEAL, reveals Raja and Sipahi cards simultaneously on all 4 screens
- * and starts the 25-second SIPAHI_HUNT phase.
+ * At 0.0s of RAJA_REVEAL, reveals ONLY Raja on all 4 screens
+ * and starts the 25-second SIPAHI_HUNT phase. Sipahi reveals via their own button.
  */
 export async function transitionToSipahiHunt(code: string): Promise<void> {
   const now = Date.now();
@@ -473,7 +473,7 @@ export async function transitionToSipahiHunt(code: string): Promise<void> {
     const updatedCards: Record<string, CardSlot> = { ...roundState.cards };
     roundState.deck.forEach((role, idx) => {
       const key = String(idx);
-      if (role === 'RAJA' || role === 'SIPAHI') {
+      if (role === 'RAJA') {
         updatedCards[key] = { ...updatedCards[key], revealed: true };
       }
     });
@@ -501,6 +501,35 @@ export async function transitionToSipahiHunt(code: string): Promise<void> {
     'roundState/phaseStartedAt': now,
     'roundState/phaseEndsAt': phaseEndsAt,
     'roundState/cards': updatedCards,
+  });
+}
+
+/**
+ * Reveals the Sipahi card publicly when Sipahi taps their Reveal button.
+ */
+export async function revealSipahiCard(code: string): Promise<void> {
+  if (localRooms.has(code) || !isFirebaseConfigured || !db) {
+    const room = localRooms.get(code);
+    if (!room?.roundState || room.meta.status !== 'SIPAHI_HUNT') return;
+    const sipahiIdx = room.roundState.deck.findIndex((r) => r === 'SIPAHI');
+    if (sipahiIdx === -1) return;
+    const key = String(sipahiIdx);
+    if (room.roundState.cards[key]?.revealed) return;
+    room.roundState.cards[key] = { ...room.roundState.cards[key], revealed: true };
+    notifyLocalListeners(code);
+    return;
+  }
+
+  const rsSnap = await get(ref(db, `rooms/${code}/roundState`));
+  if (!rsSnap.exists()) return;
+  const rs = rsSnap.val() as RoundState;
+  const sipahiIdx = rs.deck.findIndex((r) => r === 'SIPAHI');
+  if (sipahiIdx === -1) return;
+  const key = String(sipahiIdx);
+  if (rs.cards[key]?.revealed) return;
+
+  await update(ref(db, `rooms/${code}/roundState/cards/${key}`), {
+    revealed: true,
   });
 }
 

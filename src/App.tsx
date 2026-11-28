@@ -17,6 +17,7 @@ import {
   createRoom,
   joinRoom,
   playAgainReset,
+  revealSipahiCard,
   sendLiveMeme,
   sendLiveReaction,
   startRound,
@@ -249,10 +250,20 @@ export function App() {
         unpickedBots.forEach((bot, idx) => {
           const slotKey = openSlots[idx];
           if (slotKey) {
+            const delay = 450 + idx * 550 + Math.floor(Math.random() * 450);
             timers.push(
               setTimeout(() => {
                 claimCardSlot(roomCode, slotKey, bot.uid);
-              }, 700 + idx * 550)
+                if (Math.random() < 0.35) {
+                  const emojis = ['👀', '🔥', '👑', '💀'];
+                  sendLiveReaction(
+                    roomCode,
+                    bot.uid,
+                    bot.name,
+                    emojis[Math.floor(Math.random() * emojis.length)]
+                  );
+                }
+              }, delay)
             );
           }
         });
@@ -268,26 +279,61 @@ export function App() {
     } else if (status === 'RAJA_REVEAL') {
       timers.push(setTimeout(() => transitionToSipahiHunt(roomCode), msUntilEnd));
     } else if (status === 'SIPAHI_HUNT') {
-      // Find Sipahi and unrevealed slots
+      // Find Sipahi and unrevealed suspect slots (exclude Raja & Sipahi)
       let sipahiUid: string | null = null;
-      const unrevealedSlots: string[] = [];
+      let sipahiRevealed = false;
+      const suspectSlots: string[] = [];
+      const bluffBots: { uid: string; name: string }[] = [];
+
       rs.deck.forEach((role, idx) => {
         const key = String(idx);
         const slot = rs.cards[key];
-        if (role === 'SIPAHI') sipahiUid = slot?.claimedBy ?? null;
-        if (!slot?.revealed) unrevealedSlots.push(key);
+        if (role === 'SIPAHI') {
+          sipahiUid = slot?.claimedBy ?? null;
+          sipahiRevealed = Boolean(slot?.revealed);
+        } else if (role !== 'RAJA') {
+          suspectSlots.push(key);
+          const p = slot?.claimedBy ? room.players[slot.claimedBy] : null;
+          if (p?.isBot) {
+            bluffBots.push({ uid: p.uid, name: p.name });
+          }
+        }
       });
 
       const sipahiPlayer = sipahiUid ? room.players[sipahiUid] : null;
-      if (sipahiPlayer?.isBot && unrevealedSlots.length > 0) {
-        const pick = unrevealedSlots[Math.floor(Math.random() * unrevealedSlots.length)];
-        timers.push(setTimeout(() => submitArrest(roomCode, pick), 2800));
+
+      if (!sipahiRevealed) {
+        if (sipahiPlayer?.isBot) {
+          // Bot Sipahi taps "Reveal Myself" naturally after ~1.3s
+          timers.push(setTimeout(() => revealSipahiCard(roomCode), 1300));
+        } else {
+          // Safety auto-reveal if human Sipahi forgets for 6s
+          timers.push(setTimeout(() => revealSipahiCard(roomCode), 6000));
+        }
+      } else {
+        // Sipahi is revealed — bluffing bots taunt/meme!
+        if (bluffBots.length > 0 && Math.random() < 0.65) {
+          const taunter = bluffBots[Math.floor(Math.random() * bluffBots.length)];
+          const bluffMemes = ['chhoti_bachi', 'bhidu', 'takleef', 'no_digas'];
+          const memeKey = bluffMemes[Math.floor(Math.random() * bluffMemes.length)];
+          timers.push(
+            setTimeout(() => {
+              sendLiveMeme(roomCode, taunter.uid, taunter.name, memeKey);
+            }, 900 + Math.floor(Math.random() * 1400))
+          );
+        }
+
+        if (sipahiPlayer?.isBot && suspectSlots.length > 0) {
+          const pick = suspectSlots[Math.floor(Math.random() * suspectSlots.length)];
+          const thinkMs = 2400 + Math.floor(Math.random() * 1800);
+          timers.push(setTimeout(() => submitArrest(roomCode, pick), thinkMs));
+        }
       }
 
       // 25s auto-arrest fallback
-      if (unrevealedSlots.length > 0) {
+      if (suspectSlots.length > 0) {
         const randomSuspect =
-          unrevealedSlots[Math.floor(Math.random() * unrevealedSlots.length)];
+          suspectSlots[Math.floor(Math.random() * suspectSlots.length)];
         timers.push(setTimeout(() => submitArrest(roomCode, randomSuspect), msUntilEnd + 50));
       }
     } else if (status === 'VERDICT') {
@@ -463,6 +509,10 @@ export function App() {
           onPickCard={async (slotIndex) => {
             const ok = await claimCardSlot(roomCode, slotIndex, profile.uid);
             if (ok) audioManager.playSfx('card_flip');
+          }}
+          onRevealSipahi={() => {
+            audioManager.playSfx('card_flip');
+            revealSipahiCard(roomCode);
           }}
           onArrestCard={(slotIndex) => submitArrest(roomCode, slotIndex)}
           onSendReaction={(emoji) =>

@@ -15,6 +15,7 @@ interface GameArenaProps {
   onToggleMute: () => void;
   onOpenScoreboard: () => void;
   onPickCard: (slotIndex: string) => void;
+  onRevealSipahi: () => void;
   onArrestCard: (slotIndex: string) => void;
   onSendReaction: (emoji: string) => void;
   onSendMeme: (memeKey: string) => void;
@@ -30,6 +31,7 @@ export function GameArena({
   onToggleMute,
   onOpenScoreboard,
   onPickCard,
+  onRevealSipahi,
   onArrestCard,
   onSendReaction,
   onSendMeme,
@@ -64,6 +66,13 @@ export function GameArena({
   const amISipahi = myRole === 'SIPAHI';
   const haveIPicked = mySlotIndex !== null;
 
+  const sipahiSlotIndex = roundState
+    ? roundState.deck.findIndex((r) => r === 'SIPAHI')
+    : -1;
+  const isSipahiRevealed =
+    sipahiSlotIndex >= 0 &&
+    Boolean(roundState?.cards[String(sipahiSlotIndex)]?.revealed);
+
   const secondsLeft = Math.max(0, Math.ceil(timeLeftMs / 1000));
   const huntProgressPct =
     status === 'SIPAHI_HUNT'
@@ -91,10 +100,19 @@ export function GameArena({
           pillClass: 'bg-gradient-to-r from-[#FEF3C7] to-[#FDE68A] text-[#B45309] border-[#D97706]',
         };
       case 'SIPAHI_HUNT':
+        if (!isSipahiRevealed) {
+          return {
+            title: amISipahi
+              ? 'Raja is out! Tap "Reveal Myself" below!'
+              : 'Raja Revealed! Waiting for Sipahi...',
+            subtitle: `Investigation timer: ${secondsLeft}s`,
+            pillClass: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#1E3A8A]/50',
+          };
+        }
         return {
           title: amISipahi
             ? 'You are SIPAHI! Tap ARREST on the Chor!'
-            : 'Raja: "Sipahi, Chor ko pakdo!"',
+            : 'Sipahi is hunting! Bluff & distract!',
           subtitle: `Investigation ends in ${secondsLeft}s`,
           pillClass: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#1E3A8A]/50',
         };
@@ -225,6 +243,7 @@ export function GameArena({
               const canArrest =
                 status === 'SIPAHI_HUNT' &&
                 amISipahi &&
+                isSipahiRevealed &&
                 !isPubRevealed &&
                 Boolean(slot?.claimedBy);
 
@@ -253,9 +272,18 @@ export function GameArena({
         )}
       </main>
 
-      {/* Optional Raja Flex Button + Private Role Hint Pill */}
+      {/* Sipahi Self-Reveal Button + Optional Raja Flex Button + Private Role Hint Pill */}
       {myRole && status !== 'SHUFFLING' && status !== 'VERDICT' && (
         <div className="px-3 pb-1 flex flex-col items-center gap-1.5">
+          {amISipahi && status === 'SIPAHI_HUNT' && !isSipahiRevealed && (
+            <button
+              type="button"
+              onClick={onRevealSipahi}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] text-white text-xs font-extrabold shadow-lg hover:brightness-110 active:scale-95 transition-transform cursor-pointer border-2 border-[#93C5FD] animate-pulse"
+            >
+              🛡️ Reveal Myself (I am Sipahi!)
+            </button>
+          )}
           {amIRaja && status === 'SIPAHI_HUNT' && (
             <button
               type="button"

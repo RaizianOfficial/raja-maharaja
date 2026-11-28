@@ -91,9 +91,15 @@ export function RoyalCard({
         <div className="backface-hidden absolute inset-0 rounded-2xl border-2 border-[#D4AF37] bg-gradient-to-br from-[#FFFDF7] via-[#FAF6EE] to-[#F3E8D2] p-2.5 flex flex-col items-center justify-between shadow-md overflow-hidden">
           {/* Ornate inner border */}
           <div className="w-full h-full rounded-xl border border-[#D4AF37]/50 flex flex-col items-center justify-between p-2 relative">
-            <span className="text-[10px] font-bold tracking-widest uppercase text-[#B45309]/80">
-              {claimedByPlayer ? claimedByPlayer.name : `Parchi #${slotIndex + 1}`}
-            </span>
+            {claimedByPlayer ? (
+              <span className="max-w-full truncate px-2 py-0.5 rounded-full bg-[#FEF3C7] border border-[#D4AF37] text-[11px] font-extrabold text-[#291D0E] shadow-xs">
+                {claimedByPlayer.name}
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold tracking-widest uppercase text-[#B45309]/80">
+                Parchi #{slotIndex + 1}
+              </span>
+            )}
 
             <div className="flex flex-col items-center justify-center">
               <div className="w-11 h-11 rounded-full bg-[#FEF3C7] border border-[#D4AF37] flex items-center justify-center text-2xl shadow-inner">

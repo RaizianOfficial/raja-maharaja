@@ -231,20 +231,22 @@ export function App() {
     if (status === 'SHUFFLING') {
       timers.push(setTimeout(() => transitionToPicking(roomCode), msUntilEnd));
     } else if (status === 'PICKING') {
-      // Check if all 4 cards are already claimed
-      const claimedCount = Object.values(rs.cards).filter((c) => c.claimedBy !== null).length;
+      // Check if all 4 cards are already claimed (use Boolean check because Firebase strips null!)
+      const claimedCount = Object.values(rs.cards || {}).filter((c) =>
+        Boolean(c?.claimedBy)
+      ).length;
       if (claimedCount === 4) {
         timers.push(setTimeout(() => transitionToRajaReveal(roomCode), 350));
       } else {
         // Schedule bots to pick open slots naturally
         const claimedUids = new Set(
-          Object.values(rs.cards).map((c) => c.claimedBy).filter(Boolean)
+          Object.values(rs.cards || {}).map((c) => c?.claimedBy).filter(Boolean)
         );
         const unpickedBots = Object.values(room.players).filter(
           (p) => p.isBot && !claimedUids.has(p.uid)
         );
-        const openSlots = Object.keys(rs.cards).filter(
-          (k) => rs.cards[k].claimedBy === null
+        const openSlots = Object.keys(rs.cards || {}).filter(
+          (k) => !rs.cards[k]?.claimedBy
         );
 
         unpickedBots.forEach((bot, idx) => {

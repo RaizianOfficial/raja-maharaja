@@ -350,35 +350,36 @@ export async function claimCardSlot(
     const room = localRooms.get(code);
     if (!room?.roundState) return false;
     const alreadyClaimed = Object.values(room.roundState.cards).some(
-      (c) => c.claimedBy === uid
+      (c) => c?.claimedBy === uid
     );
     if (alreadyClaimed) return false;
 
     const slot = room.roundState.cards[slotIndex];
-    if (!slot || slot.claimedBy !== null) return false;
+    if (!slot || Boolean(slot.claimedBy)) return false;
 
     slot.claimedBy = uid;
     notifyLocalListeners(code);
     return true;
   }
 
-  const cardsRef = ref(db, `rooms/${code}/roundState/cards`);
-  let success = false;
+  // Verify player hasn't already claimed a different slot
+  const cardsSnap = await get(ref(db, `rooms/${code}/roundState/cards`));
+  if (cardsSnap.exists()) {
+    const currentCards = cardsSnap.val() as Record<string, CardSlot>;
+    const alreadyHas = Object.values(currentCards).some((c) => c?.claimedBy === uid);
+    if (alreadyHas) return false;
+  }
 
-  await runTransaction(cardsRef, (cards) => {
-    if (!cards) return cards;
-    const cardsObj = cards as Record<string, CardSlot>;
-    const alreadyHas = Object.values(cardsObj).some((c) => c.claimedBy === uid);
-    if (alreadyHas) return;
-    if (!cardsObj[slotIndex] || cardsObj[slotIndex].claimedBy !== null) {
-      return;
-    }
-    cardsObj[slotIndex] = { ...cardsObj[slotIndex], claimedBy: uid };
-    success = true;
-    return cardsObj;
+  const slotClaimedByRef = ref(
+    db,
+    `rooms/${code}/roundState/cards/${slotIndex}/claimedBy`
+  );
+  const tx = await runTransaction(slotClaimedByRef, (currentClaimedBy) => {
+    if (currentClaimedBy) return; // Already claimed by someone else
+    return uid;
   });
 
-  return success;
+  return tx.committed;
 }
 
 /**
@@ -397,7 +398,7 @@ export async function autoAssignUnclaimedCards(code: string): Promise<void> {
       (uid) => !claimedUids.has(uid)
     );
     const openSlots = Object.keys(room.roundState.cards).filter(
-      (k) => room.roundState!.cards[k].claimedBy === null
+      (k) => !room.roundState!.cards[k]?.claimedBy
     );
 
     unpickedPlayers.forEach((uid, idx) => {
@@ -428,7 +429,7 @@ export async function autoAssignUnclaimedCards(code: string): Promise<void> {
       (uid) => !claimedUids.has(uid)
     );
     const openSlots = Object.keys(cardsObj).filter(
-      (k) => cardsObj[k].claimedBy === null
+      (k) => !cardsObj[k]?.claimedBy
     );
     unpickedPlayers.forEach((uid, idx) => {
       const slotKey = openSlots[idx];

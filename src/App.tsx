@@ -12,7 +12,6 @@ import {
   saveLocalProfile,
 } from './services/firebase';
 import {
-  autoAssignUnclaimedCards,
   claimCardSlot,
   createRoom,
   joinRoom,
@@ -57,7 +56,6 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [scoreboardOpen, setScoreboardOpen] = useState(false);
   const [muted, setMuted] = useState(() => audioManager.isMuted());
-  const [timeLeftMs, setTimeLeftMs] = useState(0);
 
   const [activeSpeakerUid, setActiveSpeakerUid] = useState<string | null>(null);
   const [autoBubbles, setAutoBubbles] = useState<AutoReactionBubble[]>([]);
@@ -142,31 +140,21 @@ export function App() {
     }
   }, [room?.liveFeed]);
 
-  // Countdown timer & Audio cues for current phase
+  // Hurry-up cue if Sipahi takes > 18s in SIPAHI_HUNT (no polling/re-render loop!)
   useEffect(() => {
-    if (!room?.roundState || !roomCode) return;
+    if (!room?.roundState || room.meta.status !== 'SIPAHI_HUNT') return;
     const rs = room.roundState;
-    const status = room.meta.status;
+    if (hurryUpPlayedRoundRef.current === rs.roundNumber) return;
 
-    const tick = () => {
-      const remaining = Math.max(0, rs.phaseEndsAt - Date.now());
-      setTimeLeftMs(remaining);
-
-      if (
-        status === 'SIPAHI_HUNT' &&
-        remaining > 0 &&
-        remaining < 7000 &&
-        hurryUpPlayedRoundRef.current !== rs.roundNumber
-      ) {
+    const id = setTimeout(() => {
+      if (hurryUpPlayedRoundRef.current !== rs.roundNumber) {
         hurryUpPlayedRoundRef.current = rs.roundNumber;
         audioManager.playMeme('gadbad');
       }
-    };
+    }, 18000);
 
-    tick();
-    const interval = setInterval(tick, 150);
-    return () => clearInterval(interval);
-  }, [room?.meta.status, room?.roundState, roomCode]);
+    return () => clearTimeout(id);
+  }, [room?.meta.status, room?.roundState?.roundNumber]);
 
   // Phase entry audio & Auto-Reaction evaluation
   useEffect(() => {
@@ -269,14 +257,6 @@ export function App() {
             );
           }
         });
-
-        // Auto-claim fallback at 8s
-        timers.push(
-          setTimeout(async () => {
-            await autoAssignUnclaimedCards(roomCode);
-            await transitionToRajaReveal(roomCode);
-          }, msUntilEnd + 50)
-        );
       }
     } else if (status === 'RAJA_REVEAL') {
       timers.push(setTimeout(() => transitionToSipahiHunt(roomCode), msUntilEnd));
@@ -308,9 +288,6 @@ export function App() {
         if (sipahiPlayer?.isBot) {
           // Bot Sipahi taps "Reveal Myself" naturally after ~1.3s
           timers.push(setTimeout(() => revealSipahiCard(roomCode), 1300));
-        } else {
-          // Safety auto-reveal if human Sipahi forgets for 6s
-          timers.push(setTimeout(() => revealSipahiCard(roomCode), 6000));
         }
       } else {
         // Sipahi is revealed — bluffing bots taunt/meme!
@@ -330,13 +307,6 @@ export function App() {
           const thinkMs = 2400 + Math.floor(Math.random() * 1800);
           timers.push(setTimeout(() => submitArrest(roomCode, pick), thinkMs));
         }
-      }
-
-      // 25s auto-arrest fallback
-      if (suspectSlots.length > 0) {
-        const randomSuspect =
-          suspectSlots[Math.floor(Math.random() * suspectSlots.length)];
-        timers.push(setTimeout(() => submitArrest(roomCode, randomSuspect), msUntilEnd + 50));
       }
     } else if (status === 'VERDICT') {
       timers.push(
@@ -502,7 +472,6 @@ export function App() {
         <GameArena
           room={room}
           myUid={profile.uid}
-          timeLeftMs={timeLeftMs}
           muted={muted}
           activeSpeakerUid={activeSpeakerUid}
           autoBubbles={autoBubbles}

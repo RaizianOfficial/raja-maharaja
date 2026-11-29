@@ -1,14 +1,43 @@
+import { useEffect, useState } from 'react';
 import { ShieldCheck, Volume2, VolumeX, BarChart3 } from 'lucide-react';
-import { ROLE_META, TIMINGS } from '../constants/gameConfig';
+import { ROLE_META } from '../constants/gameConfig';
 import type { AutoReactionBubble, PlayerState, RoleType, RoomData } from '../types/game';
 import { PlayerAvatarFrame } from './PlayerAvatarFrame';
 import { RoyalCard } from './RoyalCard';
 import { ReactionMemeBar } from './ReactionMemeBar';
 
+function PhaseCountdown({
+  phaseEndsAt,
+  prefix,
+  minOne = false,
+}: {
+  phaseEndsAt: number;
+  prefix: string;
+  minOne?: boolean;
+}) {
+  const [secs, setSecs] = useState(() =>
+    Math.max(minOne ? 1 : 0, Math.ceil((phaseEndsAt - Date.now()) / 1000))
+  );
+
+  useEffect(() => {
+    const update = () => {
+      setSecs(Math.max(minOne ? 1 : 0, Math.ceil((phaseEndsAt - Date.now()) / 1000)));
+    };
+    update();
+    const id = setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [phaseEndsAt, minOne]);
+
+  return (
+    <>
+      {prefix} {secs}s
+    </>
+  );
+}
+
 interface GameArenaProps {
   room: RoomData;
   myUid: string;
-  timeLeftMs: number;
   muted: boolean;
   activeSpeakerUid: string | null;
   autoBubbles: AutoReactionBubble[];
@@ -24,7 +53,6 @@ interface GameArenaProps {
 export function GameArena({
   room,
   myUid,
-  timeLeftMs,
   muted,
   activeSpeakerUid,
   autoBubbles,
@@ -73,11 +101,9 @@ export function GameArena({
     sipahiSlotIndex >= 0 &&
     Boolean(roundState?.cards[String(sipahiSlotIndex)]?.revealed);
 
-  const secondsLeft = Math.max(0, Math.ceil(timeLeftMs / 1000));
-  const huntProgressPct =
-    status === 'SIPAHI_HUNT'
-      ? Math.max(0, Math.min(100, (timeLeftMs / TIMINGS.SIPAHI_HUNT_MS) * 100))
-      : 100;
+  const pickedCount = roundState
+    ? Object.values(roundState.cards || {}).filter((c) => Boolean(c?.claimedBy)).length
+    : 0;
 
   const renderPhaseBanner = () => {
     switch (status) {
@@ -89,13 +115,23 @@ export function GameArena({
         };
       case 'PICKING':
         return {
-          title: haveIPicked ? 'Parchi Locked! Wait for others...' : 'Tap a Face-Down Card!',
-          subtitle: `Auto-pick in ${secondsLeft}s`,
+          title: haveIPicked
+            ? `Parchi Locked! Waiting for others (${pickedCount}/4)`
+            : `Tap Any Face-Down Card! (${pickedCount}/4 picked)`,
+          subtitle: 'All 4 players must pick their card to start',
           pillClass: 'bg-[#FFFBEB] text-[#B45309] border-[#EAB308]',
         };
       case 'RAJA_REVEAL':
         return {
-          title: `Raja Reveal in ${Math.max(1, secondsLeft)}...`,
+          title: roundState ? (
+            <PhaseCountdown
+              phaseEndsAt={roundState.phaseEndsAt}
+              prefix="Raja Reveal in"
+              minOne
+            />
+          ) : (
+            'Raja Reveal...'
+          ),
           subtitle: 'Royal drumroll — hold your breath!',
           pillClass: 'bg-gradient-to-r from-[#FEF3C7] to-[#FDE68A] text-[#B45309] border-[#D97706]',
         };
@@ -105,7 +141,7 @@ export function GameArena({
             title: amISipahi
               ? 'Raja is out! Tap "Reveal Myself" below!'
               : 'Raja Revealed! Waiting for Sipahi...',
-            subtitle: `Investigation timer: ${secondsLeft}s`,
+            subtitle: 'Sipahi will reveal themselves to begin the hunt',
             pillClass: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#1E3A8A]/50',
           };
         }
@@ -113,7 +149,7 @@ export function GameArena({
           title: amISipahi
             ? 'You are SIPAHI! Tap ARREST on the Chor!'
             : 'Sipahi is hunting! Bluff & distract!',
-          subtitle: `Investigation ends in ${secondsLeft}s`,
+          subtitle: 'Choose wisely between the 2 hidden suspects',
           pillClass: 'bg-[#EFF6FF] text-[#1E3A8A] border-[#1E3A8A]/50',
         };
       case 'VERDICT': {
@@ -216,14 +252,6 @@ export function GameArena({
             <p className="text-[11px] font-bold opacity-85 mt-0.5 tabular-nums">
               {banner.subtitle}
             </p>
-          )}
-          {status === 'SIPAHI_HUNT' && (
-            <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#1E3A8A]/15 overflow-hidden">
-              <div
-                className="h-full bg-[#1E3A8A] transition-all duration-300"
-                style={{ width: `${huntProgressPct}%` }}
-              />
-            </div>
           )}
         </div>
       </div>

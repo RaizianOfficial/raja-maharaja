@@ -362,14 +362,7 @@ export async function claimCardSlot(
     return true;
   }
 
-  // Verify player hasn't already claimed a different slot
-  const cardsSnap = await get(ref(db, `rooms/${code}/roundState/cards`));
-  if (cardsSnap.exists()) {
-    const currentCards = cardsSnap.val() as Record<string, CardSlot>;
-    const alreadyHas = Object.values(currentCards).some((c) => c?.claimedBy === uid);
-    if (alreadyHas) return false;
-  }
-
+  // Single atomic transaction directly on the card's claimedBy field (zero extra round-trips)
   const slotClaimedByRef = ref(
     db,
     `rooms/${code}/roundState/cards/${slotIndex}/claimedBy`

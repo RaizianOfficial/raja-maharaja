@@ -41,7 +41,6 @@ export function RoyalCard({
 
   return (
     <motion.div
-      layout
       initial={false}
       animate={
         isShuffling
@@ -55,8 +54,8 @@ export function RoyalCard({
       }
       transition={
         isShuffling
-          ? { duration: 1.75, ease: 'easeInOut', times: [0, 0.25, 0.55, 0.78, 1] }
-          : { type: 'spring', stiffness: 320, damping: 24 }
+          ? { duration: 1.5, ease: 'easeInOut', times: [0, 0.25, 0.55, 0.78, 1] }
+          : { duration: 0.2 }
       }
       className="relative perspective-1000 w-full aspect-[3/4] max-h-[195px]"
     >
